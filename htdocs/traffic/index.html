@@ -41,6 +41,7 @@ button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
 .k{font-size:11px;color:var(--muted);margin-bottom:5px}
+.k .sub{font-size:10px;color:var(--muted2);font-weight:400}
 .v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.55}
 .dn{color:var(--dn)} .up{color:var(--up)}
 .legend{display:flex;gap:16px;margin-bottom:6px;font-size:11px;color:var(--muted)}
@@ -109,7 +110,7 @@ svg{display:block;width:100%;height:250px}
       <div class="v up">↑ <span id="mUp">--</span></div>
     </div>
     <div class="card">
-      <div class="k">平均速率</div>
+      <div class="k">平均速率 <span id="aDays" class="sub"></span></div>
       <div class="v dn">↓ <span id="aDn">--</span></div>
       <div class="v up">↑ <span id="aUp">--</span></div>
     </div>
@@ -354,6 +355,7 @@ function prepBars(){
 
 function applyStats(){
   var td=0, tu=0, span=1;
+  document.getElementById('aDays').textContent = '';
   var isLine = MODES[mode].type === 'line';
   var dnRates = [], upRates = [];
 
@@ -445,12 +447,19 @@ function applyStats(){
         span += Math.max(0, de - ds);
       }
     } else {
-      // 30d：30 个自然日槽铺到「今天」（含当天实时增量），分子覆盖 29 天 + 今天已过时间，
-      // 而首尾时间戳差只有 29 天，会按今天已过比例高估平均速率（最多约 3.4%）。
-      // 按首槽零点到现在算，与分子口径一致。
-      span = Math.max(86400, Math.floor(Date.now()/1000) - Math.floor(bars[0].t));
+      // 30d：30 个自然日槽铺到「今天」，与年/月一致只累计有数据的天，
+      // 已结束的天 86400s，今天按 00:00 到此刻。
+      for (var zi=0; zi<bars.length; zi++){
+        if (bars[zi].dn + bars[zi].up <= 0) continue;
+        var zs = Math.floor(bars[zi].t);
+        var ze = (zi === bars.length - 1) ? nowS : zs + 86400;
+        span += Math.max(0, ze - zs);
+      }
     }
     span = Math.max(1, span);   // 全空数据时避免除 0
+    var days = Math.round(span / 86400);
+    document.getElementById('aDays').textContent = (td + tu > 0 && days > 0)
+      ? ('· ' + Math.max(1, days) + ' 天') : '';
   }
 
   document.getElementById('mDn').textContent = fmtB(td);
@@ -482,6 +491,7 @@ function applyStats(){
   document.getElementById('aUp').textContent = fmtR(tu*8/span/1e6);
 }
 function zeroOut(){
+  document.getElementById('aDays').textContent = '';
   document.getElementById('mDn').textContent = '--';
   document.getElementById('mUp').textContent = '--';
   document.getElementById('aDn').textContent = '--';

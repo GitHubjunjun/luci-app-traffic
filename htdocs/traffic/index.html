@@ -844,25 +844,6 @@ function emptyState(svg, W, H){
 function isViewing(){
   return !document.hidden && document.visibilityState === 'visible';
 }
-// 把每 k 条 1s 采样合并成一条：速率取均值、累计字节取末值、峰值取最大。
-// 首尾时间戳跨度与字节差之和一致，因此平均速率/tooltip/峰值口径都不变。
-function avgRows(src, k){
-  var out = [];
-  for (var i=0; i<src.length; i+=k){
-    var g = src.slice(i, i+k), dn=0, up=0, pd=0, pu=0;
-    for (var j=0; j<g.length; j++){
-      dn += g[j][1]; up += g[j][2];
-      var d6 = (g[j].length > 6) ? g[j][5] : g[j][1];
-      var u6 = (g[j].length > 6) ? g[j][6] : g[j][2];
-      if (d6 > pd) pd = d6;
-      if (u6 > pu) pu = u6;
-    }
-    var last = g[g.length-1];
-    // 时间戳取组内末条：td 是相邻组末条累计字节之差，span 与之严格对齐
-    out.push([last[0], dn/g.length, up/g.length, last[3], last[4], pd, pu]);
-  }
-  return out;
-}
 
 async function load(){
   var url = '/cgi-bin/traffic?mode='+mode;
@@ -873,8 +854,6 @@ async function load(){
     var r = await fetch(url, {cache:'no-store'});
     var d = await r.json();
     rows = d.data || [];
-    // 3分钟视图在页面不可见时按 5s 拉取，并显示 5s 平均
-    if (mode === '3min' && !isViewing()) rows = avgRows(rows, 5);
     prepBars();
     applyStats();
     draw();
@@ -886,18 +865,18 @@ var liveOn = true;
 var POLL = {'3min':1000, '1h':60000, '1d':300000, '30d':300000, 'month':1800000, 'year':3600000};
 var PHASE = {'3min':0, '1h':3000, '1d':7000, '30d':11000, 'month':17000, 'year':23000};
 
-function setAuto(){
+function setAuto(immediate){
   if (timer){ clearTimeout(timer); timer = null; }
-  if (!liveOn) return;
+  // 页面不可见时完全不请求、不重画；采集仍 1s 跑，切回来一次性拉全最新数据
+  if (!liveOn || !isViewing()) return;
   // 各视图首次请求按固定相位错开，之后按各自周期轮询，避免多个标签页同时打 CGI
   timer = setTimeout(function tick(){
     load();
-    var iv = (mode === '3min' && !isViewing()) ? 5000 : (POLL[mode] || 300000);
-    timer = setTimeout(tick, iv);
-  }, PHASE[mode] || 0);
+    timer = setTimeout(tick, POLL[mode] || 300000);
+  }, immediate ? 0 : (PHASE[mode] || 0));
 }
 document.addEventListener('visibilitychange', function(){
-  if (mode === '3min') setAuto();   // PHASE=0，切回前台会立刻按 1s 全精度加载
+  setAuto(isViewing());   // 切回前台立即加载，切走立刻停表
 });
 
 var mouseCx = -1, mouseCy = -1;

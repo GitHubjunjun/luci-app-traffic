@@ -862,7 +862,11 @@ var liveOn = true;
 function setAuto(){
   if (timer){ clearInterval(timer); timer = null; }
   if (!liveOn) return;
-  timer = setInterval(load, mode === '3min' ? 1000 : 15000);
+  // 按数据粒度分级刷新，减少路由器 CGI  forks（每次都要 awk 扫数据文件）：
+  //   3min 是 1s 实时采样 -> 1s；1h/1d 是分钟档 -> 60s；30d/月/年含今天增量 -> 300s
+  var iv = mode === '3min' ? 1000
+         : (mode === '1h' || mode === '1d') ? 60000 : 300000;
+  timer = setInterval(load, iv);
 }
 
 var mouseCx = -1, mouseCy = -1;

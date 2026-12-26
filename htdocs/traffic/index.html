@@ -415,23 +415,29 @@ function applyStats(){
       dnRates.push(bars[j].dn);
       upRates.push(bars[j].up);
     }
-    // 平均速率的时间基准：
-    //   年 = 各月按 30 天估算；本月 = 月初到现在已过去的时间（不能拿整月天数，否则被稀释）
+    // 平均速率的时间基准：只累计「有数据」的天/月，关机的空档不计入分母。
+    // 已结束的天/月按完整时长，当前天/月只算到此刻，避免未满时段被稀释。
+    var nowS = Math.floor(Date.now()/1000);
+    var nowD = new Date();
+    span = 0;
     if (mode === 'year'){
-      // 当年按「1月1日到现在」算，往年按整年实际天数（含闰年）
-      if (year === new Date().getFullYear()){
-        var y0 = new Date(year, 0, 1);
-        span = Math.max(3600, Math.floor(Date.now()/1000) - Math.floor(y0.getTime()/1000));
-      } else {
-        span = ((new Date(year+1, 0, 1) - new Date(year, 0, 1)) / 1000) || (365 * 86400);
+      for (var yi=0; yi<bars.length; yi++){
+        if (bars[yi].dn + bars[yi].up <= 0) continue;
+        var ms = Math.floor(new Date(year, yi, 1).getTime()/1000);
+        var me = (year === nowD.getFullYear() && yi === nowD.getMonth())
+          ? nowS : Math.floor(new Date(year, yi+1, 1).getTime()/1000);
+        span += Math.max(0, me - ms);
       }
     } else if (mode === 'month'){
-      if (monthOff === 0){
-        // 本月：按月初到现在已过的时间
-        var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
-        span = Math.max(3600, Math.floor(Date.now()/1000) - Math.floor(ms0.getTime()/1000));
-      } else {
-        span = bars.length * 86400;
+      var mb0 = new Date();
+      mb0.setDate(1); mb0.setMonth(mb0.getMonth() + monthOff);
+      var my = mb0.getFullYear(), mm = mb0.getMonth();
+      for (var mi=0; mi<bars.length; mi++){
+        if (bars[mi].dn + bars[mi].up <= 0) continue;
+        var ds = Math.floor(new Date(my, mm, mi+1).getTime()/1000);
+        var de = (monthOff === 0 && mi === nowD.getDate()-1)
+          ? nowS : ds + 86400;
+        span += Math.max(0, de - ds);
       }
     } else {
       // 30d：30 个自然日槽铺到「今天」（含当天实时增量），分子覆盖 29 天 + 今天已过时间，
@@ -439,6 +445,7 @@ function applyStats(){
       // 按首槽零点到现在算，与分子口径一致。
       span = Math.max(86400, Math.floor(Date.now()/1000) - Math.floor(bars[0].t));
     }
+    span = Math.max(1, span);   // 全空数据时避免除 0
   }
 
   document.getElementById('mDn').textContent = fmtB(td);

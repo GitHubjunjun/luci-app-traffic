@@ -141,10 +141,17 @@ if [ "$MODE" = "year" ]; then
 		if [ -n "$row" ]; then
 			dv=${row%%,*}
 			uv=${row##*,}
+			# 第 6 列 = 该月实际有数据的秒数（按 l4 日档逐天统计，空天不计入）。
+			# 仅当 l4 已裁剪掉该月（历史月，只有 l5 月档）时退回整月秒数。
+			AC=$(awk -F, -v s="$s" -v e="$e" '$1>=s && $1<e {c++; if ($4+$5>0) n++} END{printf "%d %d", n*86400, c}' "$FLASH/l4.dat")
+			asec=${AC%% *}
+			acnt=${AC##* }
+			[ "$acnt" = "0" ] && asec=$((e - s))
 			if [ "$first" = "1" ]; then first=0; else printf ','; fi
-			printf '[%d,0,0,%.0f,%.0f]' "$s" \
+			printf '[%d,0,0,%.0f,%.0f,%d]' "$s" \
 				"$(awk -v x="$dv" 'BEGIN{printf "%.0f", x*1048576}')" \
-				"$(awk -v x="$uv" 'BEGIN{printf "%.0f", x*1048576}')"
+				"$(awk -v x="$uv" 'BEGIN{printf "%.0f", x*1048576}')" \
+				"$asec"
 		fi
 		m=$((m + 1))
 	done

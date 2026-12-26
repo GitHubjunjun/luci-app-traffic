@@ -233,6 +233,7 @@ function prepBars(){
         if (bars[b].mkey === mi){
           bars[b].dn = r[3]/1e9;
           bars[b].up = r[4]/1e9;
+          bars[b].sec = (r.length > 5) ? r[5] : 0;   // 该月有数据的秒数（CGI 第 6 列）
           break;
         }
       }
@@ -422,11 +423,15 @@ function applyStats(){
     span = 0;
     if (mode === 'year'){
       for (var yi=0; yi<bars.length; yi++){
-        if (bars[yi].dn + bars[yi].up <= 0) continue;
-        var ms = Math.floor(new Date(year, yi, 1).getTime()/1000);
-        var me = (year === nowD.getFullYear() && yi === nowD.getMonth())
-          ? nowS : Math.floor(new Date(year, yi+1, 1).getTime()/1000);
-        span += Math.max(0, me - ms);
+        if (bars[yi].sec){
+          span += Math.max(0, bars[yi].sec);   // CGI 按日档给出的实际有效秒数
+        } else if (bars[yi].dn + bars[yi].up > 0){
+          // 兼容旧版 CGI：没有第 6 列时退回按整月
+          var ms = Math.floor(new Date(year, yi, 1).getTime()/1000);
+          var me = (year === nowD.getFullYear() && yi === nowD.getMonth())
+            ? nowS : Math.floor(new Date(year, yi+1, 1).getTime()/1000);
+          span += Math.max(0, me - ms);
+        }
       }
     } else if (mode === 'month'){
       var mb0 = new Date();
